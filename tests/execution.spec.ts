@@ -12,6 +12,7 @@ import { waitFor } from './wait-for.ts'
 import { SchedulerService } from '../src/host/scheduler.ts'
 import { ExternalSyncService } from '../src/host/external-sync.ts'
 import { TaskStore } from '../src/host/store.ts'
+import { executeWeixinTaskAction, prepareWeixinTaskAction } from '../src/host/weixin-task-actions.ts'
 import { normalizeExecution, type TaskRecord } from '../src/shared/protocol.ts'
 
 let dir: string
@@ -206,6 +207,26 @@ describe('ExecutionService', () => {
     expect(after.claimedBy!.startsWith('session-')).toBe(true)
     expect(after.executions).toHaveLength(1)
     expect(after.executions[0]!.outcome).toBe('running')
+    svc.dispose()
+  })
+
+  it('dispatches an approved Weixin run for an unheld card and deduplicates after settlement', async () => {
+    const card = task({ status: 'in_progress', isolation: 'none' })
+    const store = await storeWith(card)
+    const agents = fakeAgents()
+    const svc = new ExecutionService({ store, agents, workspaces, events: fakeEvents(), now: () => Date.now() })
+    const workspace = { id: 'ws-a', path: '/proj/a', title: 'Project A' }
+    const visible = { get: () => workspace, list: () => [workspace], resolveByPath: async () => workspace }
+    const proposal = prepareWeixinTaskAction({ kind: 'run', taskId: card.id }, store, visible, 'proposal')
+    expect(agents.followups).toHaveLength(0)
+    const first = await executeWeixinTaskAction(proposal, store, visible, () => {}, 'confirmation', svc)
+    expect(first).toMatch(/已启动/u)
+    expect(agents.followups).toHaveLength(1)
+    expect(store.get(card.id)?.executions[0]?.sessionId).toBe(agents.created[0]?.sessionId)
+    agents.idle()
+    await waitFor(() => store.get(card.id)?.executions[0]?.outcome === 'succeeded')
+    expect(await executeWeixinTaskAction(proposal, store, visible, () => {}, 'confirmation', svc)).toBe(first)
+    expect(agents.followups).toHaveLength(1)
     svc.dispose()
   })
 

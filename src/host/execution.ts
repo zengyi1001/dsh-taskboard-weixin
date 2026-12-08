@@ -31,6 +31,7 @@ import {
   type ExecutionRepoEvidence,
   type IsolationMode,
   type PermissionMode,
+  type TaskLedger,
   type TaskModel,
   type TaskRecord,
 } from '../shared/protocol.ts'
@@ -204,6 +205,11 @@ function isErrorTurnEnd(data: unknown): { message: string } | undefined {
 
 /** Per-run options. */
 export interface RunOptions {
+  /** Optional approval and receipt hooks, applied with the execution's opening ledger write. */
+  admission?: {
+    check(ledger: TaskLedger, task: TaskRecord): void
+    admit(ledger: TaskLedger): void
+  }
   /**
    * 续跑: keep a live worktree/branch exactly as-is (the previous agent's
    * commits and uncommitted changes survive) instead of resetting to the
@@ -583,6 +589,13 @@ export class ExecutionService {
         gate = `no task ${taskId}`
         return undefined
       }
+      if (options?.admission) {
+        options.admission.check(ledger, target)
+        if (target.version !== task.version || target.workspaceId !== task.workspaceId) {
+          gate = 'task configuration changed before execution'
+          return undefined
+        }
+      }
       const dependencyGate = trigger === 'scheduled' ? 'scheduled' : trigger === 'comment' || target.status === 'in_review' ? 'review' : 'manual'
       const blocked = gateEnabled(ledger.settings, dependencyGate) && dependencyError(ledger.tasks, target)
       if (blocked) {
@@ -631,6 +644,7 @@ export class ExecutionService {
         gate = `execution concurrency limit reached (${running}/${max} running)`
         return undefined
       }
+      options?.admission?.admit(ledger)
       target.executions.push({
         id: executionId,
         trigger,

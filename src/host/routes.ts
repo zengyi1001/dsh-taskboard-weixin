@@ -469,6 +469,7 @@ export function registerTaskboardRoutes(ctx: Context, options: TaskboardRoutesOp
         if (pathname === `${ROUTE_PREFIX}/state`) {
           await store.load()
           const ledger = store.snapshot()
+          const { weixinCompletionNotices: _weixinCompletionNotices, ...state } = ledger
           const excludeDone = url.searchParams.get('excludeDone') === 'true' || url.searchParams.get('excludeDone') === '1'
           const doneCount = ledger.tasks.filter(t => t.status === 'done' && t.trashedAt === undefined).length
           // Retain completed prerequisites so dependency indicators remain accurate
@@ -478,7 +479,7 @@ export function registerTaskboardRoutes(ctx: Context, options: TaskboardRoutesOp
           json(res, {
             ok: true,
             value: {
-              ...ledger,
+              ...state,
               tasks,
               doneCount,
               capabilities: { archiveSessions: typeof workspaces.archiveSession === 'function' },

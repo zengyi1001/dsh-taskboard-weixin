@@ -12,6 +12,8 @@ import { applyHumanWaitingPatch } from '../shared/human-wait.ts'
 import { basename, dirname, join } from 'node:path'
 import {
   LEDGER_SCHEMA_VERSION,
+  MAX_WEIXIN_COMPLETION_NOTICES,
+  WEIXIN_COMPLETION_WINDOW_MS,
   asBoardSettings,
   emptyLedger,
   isPlausibleTaskRecord,
@@ -188,12 +190,29 @@ export class TaskStore {
           console.warn('[dsh-taskboard] dropping invalid board settings on load')
         }
       }
+      const receiptCutoff = Date.now() - 24 * 60 * 60_000
+      const weixinWriteReceipts = Array.isArray(parsed.weixinWriteReceipts) ? parsed.weixinWriteReceipts.filter(receipt =>
+        receipt && typeof receipt.requestId === 'string' && receipt.requestId.length <= 128
+        && typeof receipt.text === 'string' && receipt.text.length <= 500
+        && Number.isFinite(receipt.at) && receipt.at >= receiptCutoff).slice(-200) : []
+      const noticeCutoff = Date.now() - WEIXIN_COMPLETION_WINDOW_MS
+      const notices = Array.isArray(parsed.weixinCompletionNotices) ? parsed.weixinCompletionNotices.filter(notice =>
+        notice && typeof notice.executionId === 'string' && notice.executionId.length > 0 && notice.executionId.length <= 100
+        && typeof notice.taskId === 'string' && notice.taskId.length > 0 && notice.taskId.length <= 200
+        && typeof notice.grantId === 'string' && notice.grantId.length > 0 && notice.grantId.length <= 100
+        && typeof notice.text === 'string' && notice.text.length > 0 && notice.text.length <= 1800
+        && Number.isFinite(notice.endedAt) && notice.endedAt >= noticeCutoff
+        && (notice.deliveryId === undefined || (typeof notice.deliveryId === 'string' && notice.deliveryId.length > 0 && notice.deliveryId.length <= 100))
+        && ['pending', 'accepted', 'stopped'].includes(notice.status)
+        && (notice.format === undefined || notice.format === 'result')).slice(0, MAX_WEIXIN_COMPLETION_NOTICES) : []
       this.ledger = {
         schemaVersion: LEDGER_SCHEMA_VERSION,
         revision: parsed.revision,
         tasks,
         ...(parsed.externalSync !== undefined ? { externalSync: normalizeExternalSyncRecords(parsed.externalSync) } : {}),
         ...(settings !== undefined ? { settings } : {}),
+        ...(weixinWriteReceipts.length ? { weixinWriteReceipts } : {}),
+        ...(notices.length ? { weixinCompletionNotices: notices } : {}),
       }
       this.hasReadLedger = true
       this.loaded = true

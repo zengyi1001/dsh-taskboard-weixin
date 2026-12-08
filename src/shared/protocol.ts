@@ -1041,6 +1041,21 @@ export function spawnNextCycle(source: TaskRecord, prevExecutionId: string | und
   }
 }
 
+/** Durable delivery intent for a completed task execution. */
+export type WeixinCompletionNotice = {
+  executionId: string
+  taskId: string
+  grantId: string
+  text: string
+  endedAt: number
+  deliveryId?: string
+  status: 'pending' | 'accepted' | 'stopped'
+  format?: 'result'
+}
+
+export const WEIXIN_COMPLETION_WINDOW_MS = 2 * 60 * 60_000
+export const MAX_WEIXIN_COMPLETION_NOTICES = 500
+
 /** The whole durable ledger. */
 export type TaskLedger = {
   /** Non-secret sync metadata commits atomically with imported tasks. */
@@ -1051,6 +1066,10 @@ export type TaskLedger = {
   tasks: TaskRecord[]
   /** Board-level settings (0.5.0); absent on ledgers never touched by 设置. */
   settings?: BoardSettings
+  /** Receipts for confirmed Weixin mutations, committed with the task update. */
+  weixinWriteReceipts?: Array<{ requestId: string; text: string; at: number }>
+  /** Pending and finalized Weixin completion notices, scoped to an owner grant. */
+  weixinCompletionNotices?: WeixinCompletionNotice[]
 }
 
 /** Current ledger format version. */

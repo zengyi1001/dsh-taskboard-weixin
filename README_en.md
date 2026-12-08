@@ -20,6 +20,8 @@ A **task board plugin for DeepSeek Harness**: humans create cards, agents claim 
 
 **Zero configuration**: install and it works — no tokens, no API keys, no extra services or databases.
 
+**Optional Weixin inbox**: query and manage taskboard tasks from Weixin. Writes require confirmation for each operation. See [微信收件箱](README.md) for the available actions and authorization flow.
+
 ## Screenshots
 
 <p align="center"><img src="https://raw.githubusercontent.com/cloader/dsh-taskboard/main/img/board.png" alt="Task board" width="880"></p>

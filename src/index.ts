@@ -36,6 +36,7 @@ import { ExternalSessionSyncService } from './host/session-sync.ts'
 import { ERR, ToolError, registerTaskboardTools, workspaceFace, type WorkspaceFace } from './host/tools.ts'
 import { AssetStore } from './host/assets.ts'
 import { STORAGE_CONFIG_FILE, StorageCoordinator } from './host/storage.ts'
+import { injectTaskboardWeixin } from './host/weixin.ts'
 
 /** Ledger file name under the active taskboard data directory. */
 export const LEDGER_FILE = 'dsh-taskboard.json'
@@ -98,6 +99,7 @@ export function apply(ctx: Context): void {
   // provider's prefix cache; calls use the live workspace service below.
   let activeWorkspaces: WorkspaceFace | undefined
   let activeWorkspaceContext: Context | undefined
+  let activeExecution: ExecutionService | undefined
   const requireWorkspaces = (): WorkspaceFace => {
     if (activeWorkspaces === undefined) {
       throw new ToolError(ERR.notReady, 'workspace service is not ready; retry after host startup completes')
@@ -109,6 +111,9 @@ export function apply(ctx: Context): void {
     get: id => requireWorkspaces().get(id),
     list: () => requireWorkspaces().list(),
   }
+  // Optional Weixin inbox integration. The plugin remains fully mountable
+  // without dsh-weixin; its queries read the same durable ledger as the board.
+  injectTaskboardWeixin(ctx, store, () => activeWorkspaces, () => activeExecution)
   // Preserve the optional archive capability without replacing the stable
   // facade captured by the tool definitions.
   Object.defineProperty(workspaces, 'archiveSession', {
@@ -168,7 +173,6 @@ export function apply(ctx: Context): void {
     }
 
     let agentSessions: { get?: (id: string) => unknown; list?: () => unknown[] } | undefined
-    let activeExecution: ExecutionService | undefined
 
     // External workspace sessions sync service (0.5.4).
     const sessionSync = new ExternalSessionSyncService({
